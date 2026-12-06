@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive numerical optimization and visualization tool">
+  <title>OptiLab — Numerical Optimization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, startup: { typeset: false } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <script defer src="{{ url_for('static', filename='js/script.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="OptiLab home">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+      <span>OptiLab</span>
+    </a>
+    <div class="status"><span></span>Ready</div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">Optimization Theory &amp; Application</p>
+        <h1>Optimization workspace</h1>
+        <p>Explore numerical methods one iteration at a time.</p>
+      </div>
+      <button class="button secondary" id="exampleBtn"><i data-lucide="flask-conical"></i>Load example</button>
+    </section>
+
+    <nav class="method-tabs" aria-label="Optimization method">
+      <button class="tab active" data-method="golden"><i data-lucide="chart-no-axes-combined"></i>Golden Section Search</button>
+      <button class="tab" data-method="secant"><i data-lucide="sigma"></i>Secant Method</button>
+    </nav>
+
+    <div id="alert" class="alert" role="alert" hidden></div>
+
+    <section class="workspace">
+      <form id="solverForm" class="card setup-card" novalidate>
+        <div class="section-heading"><i data-lucide="sliders-horizontal"></i><h2>Function setup</h2></div>
+        <label for="functionInput">Objective function</label>
+        <div class="input-prefix"><span>f(x) =</span><input id="functionInput" name="function" autocomplete="off" spellcheck="false" value="(x - 2.4)^2 + 1.2" required></div>
+
+        <div id="goldenFields">
+          <label>Objective</label>
+          <div class="segment" role="group" aria-label="Objective">
+            <button type="button" class="active" data-objective="min"><i data-lucide="arrow-down"></i>Minimize</button>
+            <button type="button" data-objective="max"><i data-lucide="arrow-up"></i>Maximize</button>
+          </div>
+          <div class="form-grid">
+            <div><label for="lower">Lower bound</label><input id="lower" type="number" step="any" value="0"></div>
+            <div><label for="upper">Upper bound</label><input id="upper" type="number" step="any" value="5"></div>
+          </div>
+          <div class="note"><i data-lucide="info"></i><span>The function should be unimodal on the chosen interval: it must have one relevant peak or valley.</span></div>
+        </div>
+
+        <div id="secantFields" hidden>
+          <div class="form-grid">
+            <div><label for="x0">First guess (x₀)</label><input id="x0" type="number" step="any" value="0"></div>
+            <div><label for="x1">Second guess (x₁)</label><input id="x1" type="number" step="any" value="4"></div>
+          </div>
+          <div class="note"><i data-lucide="info"></i><span>OptiLab differentiates f(x), then applies the Secant Method to solve f′(x) = 0.</span></div>
+        </div>
+
+        <div class="form-grid">
+          <div><label for="tolerance">Tolerance</label><input id="tolerance" type="number" step="any" min="0" value="0.001"></div>
+          <div><label for="maxIterations">Max iterations</label><input id="maxIterations" type="number" step="1" min="1" value="100"></div>
+        </div>
+        <div class="form-actions">
+          <button class="button primary" id="solveBtn" type="submit"><i data-lucide="play"></i><span>Solve</span></button>
+          <button class="button secondary" id="resetBtn" type="button"><i data-lucide="rotate-ccw"></i>Reset</button>
+        </div>
+      </form>
+
+      <section class="card graph-card" aria-labelledby="graphTitle">
+        <div class="graph-heading">
+          <div class="section-heading"><i data-lucide="chart-no-axes-combined"></i><h2 id="graphTitle">Objective function</h2></div>
+          <span class="formula" id="formula">f(x) = (x - 2.4)^2 + 1.2</span>
+        </div>
+        <div id="plot" class="plot" aria-label="Optimization graph"></div>
+        <div class="timeline">
+          <button class="icon-button" id="prevBtn" title="Previous iteration" disabled><i data-lucide="skip-back"></i></button>
+          <button class="icon-button play" id="playBtn" title="Play iterations" disabled><i data-lucide="play"></i></button>
+          <button class="icon-button" id="nextBtn" title="Next iteration" disabled><i data-lucide="skip-forward"></i></button>
+          <span id="iterationLabel">Solve to view iterations</span>
+          <input id="iterationRange" type="range" min="0" max="0" value="0" disabled aria-label="Selected iteration">
+        </div>
+      </section>
+    </section>
+
+    <section class="results" id="results" aria-label="Results">
+      <article class="result-card"><i data-lucide="crosshair"></i><div><span id="solutionLabel">Optimal x</span><strong id="solutionValue">—</strong></div></article>
+      <article class="result-card"><i data-lucide="function-square"></i><div><span>Function value</span><strong id="functionValue">—</strong></div></article>
+      <article class="result-card"><i data-lucide="ruler"></i><div><span>Error estimate</span><strong id="errorValue">—</strong></div></article>
+      <article class="result-card"><i data-lucide="layers-3"></i><div><span>Iterations</span><strong id="iterationsValue">—</strong></div></article>
+      <article class="result-card"><i data-lucide="brackets"></i><div><span id="detailLabel">Final interval</span><strong id="detailValue">—</strong></div></article>
+    </section>
+
+    <section class="details-grid">
+      <article class="card table-card">
+        <div class="section-heading"><i data-lucide="table-2"></i><h2>Iteration history</h2></div>
+        <div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"><tr><td class="empty">No iterations yet.</td></tr></tbody></table></div>
+      </article>
+      <details class="card steps-card" open>
+        <summary><span class="section-heading"><i data-lucide="list-ordered"></i><span>Step-by-step solution</span></span><i class="chevron" data-lucide="chevron-down"></i></summary>
+        <div id="steps" class="steps"><p class="empty">Solve a problem to see its mathematical steps.</p></div>
+      </details>
+    </section>
+  </main>
+</body>
+</html>
