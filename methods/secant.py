@@ -1,18 +1,11 @@
 import math
 
-import sympy as sp
-
-from .common import X, NumericalError, expression_payload, finite, graph_payload, make_numeric, parse_function, positive_int
+from .common import NumericalError, expression_payload, finite, graph_payload, make_numeric, parse_function, positive_int
 
 
-def secant_optimization(function, x0, x1, tolerance, max_iterations):
+def secant_root(function, x0, x1, tolerance, max_iterations):
     expr = parse_function(function)
-    derivative = sp.diff(expr, X)
-    second = sp.diff(derivative, X)
-    if derivative == 0:
-        raise NumericalError("The derivative is identically zero; no isolated stationary point exists.")
-    f, df = make_numeric(expr), make_numeric(derivative)
-    d2f = make_numeric(second)
+    f = make_numeric(expr)
     previous = finite(x0, "First guess")
     current = finite(x1, "Second guess")
     tol = finite(tolerance, "Tolerance")
@@ -25,28 +18,27 @@ def secant_optimization(function, x0, x1, tolerance, max_iterations):
     history = []
     converged = False
     for iteration in range(1, max_iter + 1):
-        g0, g1 = df(previous), df(current)
-        denominator = g1 - g0
-        scale = max(1.0, abs(g0), abs(g1))
+        f0, f1 = f(previous), f(current)
+        denominator = f1 - f0
+        scale = max(1.0, abs(f0), abs(f1))
         if abs(denominator) <= 1e-14 * scale:
             return {
                 "success": False,
                 "message": "The secant slope became zero or numerically indistinguishable from zero.",
                 "iterations": history,
-                "derivative": str(derivative), "derivative_latex": sp.latex(derivative),
                 **expression_payload(expr),
             }
-        next_x = current - g1 * (current - previous) / denominator
+        next_x = current - f1 * (current - previous) / denominator
         if not math.isfinite(next_x):
             raise NumericalError("The Secant Method produced a non-finite approximation.")
-        next_g = df(next_x)
+        next_f = f(next_x)
         error = abs(next_x - current)
         history.append({
             "iteration": iteration, "x_prev": previous, "x_curr": current,
-            "g_prev": g0, "g_curr": g1, "x_next": next_x,
-            "g_next": next_g, "error": error,
+            "f_prev": f0, "f_curr": f1, "x_next": next_x,
+            "f_next": next_f, "error": error,
         })
-        if error <= tol and abs(next_g) <= max(tol, 1e-10):
+        if abs(next_f) <= tol or error <= tol:
             current = next_x
             converged = True
             break
@@ -55,16 +47,12 @@ def secant_optimization(function, x0, x1, tolerance, max_iterations):
     if not converged:
         return {
             "success": False,
-            "message": f"The derivative did not converge to zero within {max_iter} iterations.",
+            "message": f"The function did not converge to a root within {max_iter} iterations.",
             "iterations": history,
-            "derivative": str(derivative), "derivative_latex": sp.latex(derivative),
             **expression_payload(expr),
         }
 
     value = f(current)
-    curvature = d2f(current)
-    threshold = max(1e-8, math.sqrt(tol) * 1e-3)
-    classification = "minimum" if curvature > threshold else "maximum" if curvature < -threshold else "inconclusive"
     approximations = [number for row in history for number in (row["x_prev"], row["x_curr"], row["x_next"])]
     graph_min, graph_max = min(approximations), max(approximations)
     padding = max((graph_max - graph_min) * 0.3, 1.0)
@@ -74,12 +62,13 @@ def secant_optimization(function, x0, x1, tolerance, max_iterations):
         "optimal_x": current,
         "function_value": value,
         "error": history[-1]["error"],
-        "derivative_value": df(current),
-        "second_derivative_value": curvature,
-        "classification": classification,
+        "residual": abs(value),
         "total_iterations": len(history),
         "iterations": history,
         "graph": graph_payload(expr, graph_min - padding, graph_max + padding),
-        "derivative": str(derivative), "derivative_latex": sp.latex(derivative),
         **expression_payload(expr),
     }
+
+
+# Keep the former public name working for any existing callers.
+secant_optimization = secant_root

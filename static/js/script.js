@@ -14,11 +14,11 @@
       { function: '5 - (x + 2)^2', lower: '-5', upper: '1', objective: 'max' }
     ],
     secant: [
-      { function: 'x^4 - 3*x^2 + 2', x0: '0.5', x1: '2' },
-      { function: '(x - 3)^2 + 2', x0: '0', x1: '5' },
-      { function: 'x^3 - 6*x^2 + 9*x + 1', x0: '0', x1: '2' },
-      { function: 'x^4 + 2*x^2 - 8*x', x0: '0', x1: '2' },
-      { function: '-x^2 + 4*x + 1', x0: '0', x1: '4' }
+      { function: 'x^2 - 2', x0: '1', x1: '2' },
+      { function: 'x^3 - x - 2', x0: '1', x1: '2' },
+      { function: 'cos(x) - x', x0: '0', x1: '1' },
+      { function: 'x^2 - 5*x + 6', x0: '1.5', x1: '2.5' },
+      { function: 'exp(x) - 3', x0: '0', x1: '2' }
     ]
   };
 
@@ -54,7 +54,7 @@
     $$('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.method === method));
     els.golden.hidden = method !== 'golden';
     els.secant.hidden = method !== 'secant';
-    els.solutionLabel.textContent = method === 'golden' ? 'Optimal x' : 'Stationary x';
+    els.solutionLabel.textContent = method === 'golden' ? 'Optimal x' : 'Approximate root';
     loadExample();
   }
 
@@ -83,7 +83,7 @@
   function resetOutput() {
     stopPlaying(); state.result = null; state.index = 0;
     [els.solution, els.value, els.error, els.iterations, els.detail].forEach(el => el.textContent = '—');
-    els.detailLabel.textContent = state.method === 'golden' ? 'Final interval' : 'Classification';
+    els.detailLabel.textContent = state.method === 'golden' ? 'Final interval' : 'Residual |f(x)|';
     els.tableHead.innerHTML = '';
     els.tableBody.innerHTML = '<tr><td class="empty">No iterations yet.</td></tr>';
     els.steps.innerHTML = '<p class="empty">Solve a problem to see its mathematical steps.</p>';
@@ -139,20 +139,20 @@
     els.value.textContent = fmt(result.function_value);
     els.error.textContent = fmt(result.error);
     els.iterations.textContent = result.total_iterations;
-    els.detailLabel.textContent = result.method === 'golden' ? 'Final interval' : 'Classification';
+    els.detailLabel.textContent = result.method === 'golden' ? 'Final interval' : 'Residual |f(x)|';
     els.detail.textContent = result.method === 'golden'
       ? `[${fmt(result.final_interval[0], 6)}, ${fmt(result.final_interval[1], 6)}]`
-      : result.classification.charAt(0).toUpperCase() + result.classification.slice(1);
+      : fmt(result.residual);
   }
 
   function renderTable(result) {
     const golden = result.method === 'golden' || state.method === 'golden';
-    const headers = golden ? ['n', 'a', 'b', 'x₁', 'x₂', 'f(x₁)', 'f(x₂)', 'width'] : ['n', 'xᵢ₋₁', 'xᵢ', "f′(xᵢ₋₁)", "f′(xᵢ)", 'xᵢ₊₁', 'error'];
+    const headers = golden ? ['n', 'a', 'b', 'x₁', 'x₂', 'f(x₁)', 'f(x₂)', 'width'] : ['n', 'xᵢ₋₁', 'xᵢ', 'f(xᵢ₋₁)', 'f(xᵢ)', 'xᵢ₊₁', 'error'];
     els.tableHead.innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
     els.tableBody.innerHTML = result.iterations.map((row, i) => {
       const cells = golden
         ? [row.iteration, row.a, row.b, row.x1, row.x2, row.fx1, row.fx2, row.width]
-        : [row.iteration, row.x_prev, row.x_curr, row.g_prev, row.g_curr, row.x_next, row.error];
+        : [row.iteration, row.x_prev, row.x_curr, row.f_prev, row.f_curr, row.x_next, row.error];
       return `<tr data-index="${i}" class="${i === state.index ? 'selected' : ''}">${cells.map((v, j) => `<td>${j ? fmt(v, 6) : v}</td>`).join('')}</tr>`;
     }).join('');
     els.tableBody.querySelector('.selected')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -170,12 +170,12 @@
         ['Check convergence', `${fmt(row.next_b - row.next_a)} ${row.next_b - row.next_a <= Number(els.tolerance.value) ? '≤' : '>'} ${esc(els.tolerance.value)}. ${row.next_b - row.next_a <= Number(els.tolerance.value) ? 'The tolerance is satisfied.' : 'Continue to the next iteration.'}`]
       ];
     } else {
-      const denominator = row.g_curr - row.g_prev;
+      const denominator = row.f_curr - row.f_prev;
       steps = [
-        ['Differentiate the objective', `\\(f'(x)=${result.derivative_latex}\\). The stationary point solves \\(f'(x)=0\\).`],
-        ['Evaluate two approximations', `f′(${fmt(row.x_prev)})=${fmt(row.g_prev)} and f′(${fmt(row.x_curr)})=${fmt(row.g_curr)}.`],
-        ['Apply the secant update', `xᵢ₊₁ = xᵢ − f′(xᵢ)(xᵢ−xᵢ₋₁)/(f′(xᵢ)−f′(xᵢ₋₁)) = ${fmt(row.x_next)}. The slope denominator is ${fmt(denominator)}.`],
-        ['Check convergence', `|xᵢ₊₁−xᵢ|=${fmt(row.error)} and |f′(xᵢ₊₁)|=${fmt(Math.abs(row.g_next))}.${result.success && state.index === result.iterations.length - 1 ? ` Classification: <span class="classification">${esc(result.classification)}</span>.` : ''}`]
+        ['Evaluate two approximations', `f(${fmt(row.x_prev)})=${fmt(row.f_prev)} and f(${fmt(row.x_curr)})=${fmt(row.f_curr)}.`],
+        ['Apply the secant update', `xᵢ₊₁ = xᵢ − f(xᵢ)(xᵢ−xᵢ₋₁)/(f(xᵢ)−f(xᵢ₋₁)) = ${fmt(row.x_next)}.`],
+        ['Inspect the new point', `f(${fmt(row.x_next)})=${fmt(row.f_next)}. The secant denominator is ${fmt(denominator)}.`],
+        ['Check convergence', `|xᵢ₊₁−xᵢ|=${fmt(row.error)} and |f(xᵢ₊₁)|=${fmt(Math.abs(row.f_next))}.`]
       ];
     }
     els.steps.innerHTML = steps.map((step, i) => `<div class="step"><span class="step-number">${i + 1}</span><div><strong>${step[0]}</strong><p>${step[1]}</p></div></div>`).join('');
@@ -199,9 +199,9 @@
       const fPoints = interpolateY(curve, [row.x_prev, row.x_curr, row.x_next]);
       traces.push({ x: [row.x_prev, row.x_curr, row.x_next], y: fPoints, type: 'scatter', mode: 'markers+lines', name: 'Approximations', marker: { color: colors.amber, size: 10 }, line: { color: 'rgba(245,158,11,.35)', dash: 'dot' } });
       const secX = [row.x_prev, row.x_curr];
-      traces.push({ x: secX, y: [row.g_prev, row.g_curr], type: 'scatter', mode: 'lines+markers', name: "Secant on f′", yaxis: 'y2', line: { color: colors.accent, width: 2, dash: 'dash' }, marker: { size: 8 }, hovertemplate: "x=%{x:.5g}<br>f′(x)=%{y:.5g}<extra></extra>" });
+      traces.push({ x: secX, y: [row.f_prev, row.f_curr], type: 'scatter', mode: 'lines+markers', name: 'Secant line', line: { color: colors.accent, width: 2, dash: 'dash' }, marker: { size: 8 }, hovertemplate: 'x=%{x:.5g}<br>f(x)=%{y:.5g}<extra></extra>' });
     }
-    Plotly.react(els.plot, traces, plotLayout(shapes, state.method === 'secant'), { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] });
+    Plotly.react(els.plot, traces, plotLayout(shapes), { responsive: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d'] });
   }
 
   function interpolateY(curve, xs) {

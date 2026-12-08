@@ -2,7 +2,7 @@ from flask import Flask, jsonify, render_template, request
 
 from methods.common import NumericalError
 from methods.golden_section import golden_section_search
-from methods.secant import secant_optimization
+from methods.secant import secant_root
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
@@ -26,7 +26,7 @@ def solve():
                 data.get("tolerance"), data.get("max_iterations"), data.get("objective", "min"),
             )
         elif method == "secant":
-            result = secant_optimization(
+            result = secant_root(
                 data.get("function"), data.get("x0"), data.get("x1"),
                 data.get("tolerance"), data.get("max_iterations"),
             )
